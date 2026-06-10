@@ -2,9 +2,9 @@ use std::collections::HashMap;
 
 use alloy::primitives::{keccak256, Address, Bytes, LogData, U256};
 use alloy::rpc::types::Log;
-use indexer::balances::{reconcile, BalanceMap};
-use indexer::decode::decode_transfer;
-use indexer::types::{BalanceSource, Transfer};
+use indexer_core::balances::{reconcile, BalanceMap};
+use indexer_core::decode::decode_transfer;
+use indexer_core::types::{BalanceSource, Transfer};
 
 fn addr(b: u8) -> Address {
     Address::with_last_byte(b)

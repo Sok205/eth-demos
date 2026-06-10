@@ -23,7 +23,7 @@ cd "$(dirname "$0")/.."  # repo root
 echo "Deploying PermissionedToken..."
 # Note: --json must come BEFORE --constructor-args (the latter is variadic and
 # would otherwise swallow --json as a third constructor argument).
-TOKEN=$(forge create src/PermissionedToken.sol:PermissionedToken \
+TOKEN=$(forge create @shared/PermissionedToken.sol:PermissionedToken \
   --rpc-url "$RPC" --private-key "$OWNER_KEY" --broadcast --json \
   --constructor-args "UBS Money Market" "uMINT" | jq -r .deployedTo)
 echo "Token deployed at: $TOKEN"

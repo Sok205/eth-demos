@@ -1,63 +1,116 @@
-# permissioned-erc20-demo
+# eth-demos
 
-A small two-part demo of a compliance-style token and the off-chain indexing that keeps a balance view in sync with it.
+A small monorepo of Ethereum learning demos. Each project pairs a Solidity
+contract (Foundry) with a Rust indexer (alloy) that reads the contract's events
+over JSON-RPC and rebuilds an off-chain view, then reconciles it against
+on-chain truth. The projects share a permissioned-token building block and a
+common indexer core.
 
-## What it does
+## Projects
 
-**1. `PermissionedToken` (Solidity / Foundry)** — an ERC-20 whose transfers are restricted to an on-chain allowlist. It extends OpenZeppelin's `ERC20` and `Ownable`, and enforces the rule in a single `_update` override so every path (`transfer`, `transferFrom`, `mint`, `burn`) goes through the same check. Only the owner can manage the allowlist or mint, and tokens can only be sent to allowlisted addresses.
+### `projects/01-permissioned-token`
+A permissioned ERC-20 whose transfers are restricted to an on-chain allowlist,
+and an indexer that replays its `Transfer` events to rebuild every holder's
+balance off-chain and reconcile it against `balanceOf`. If a block range is
+missed, reconciliation reports the drift — the basic building block of a
+"keep an off-chain database consistent with the chain" pipeline.
 
-**2. `indexer` (Rust / alloy)** — reads the token's `Transfer` events over JSON-RPC, replays them to rebuild every holder's balance off-chain, then reconciles that replay against the on-chain `balanceOf`. If it misses events (a skipped block range), `reconcile` reports the drift — the basic building block of a "keep an off-chain database consistent with the chain" pipeline.
+### `projects/02-dvp-settlement`
+Atomic delivery-vs-payment settlement between two permissioned tokens. A
+`Settlement` contract swaps two tokens in a single transaction (if either leg
+fails, the whole thing reverts), with a `propose` / `accept` / `cancel` trade
+lifecycle on top. It emits lifecycle events, and the indexer decodes them and
+folds them into each trade's off-chain state — in addition to reconciling both
+token legs' balances.
+
+## Shared building blocks
+
+- **`shared/contracts/PermissionedToken.sol`** — the allowlist-gated ERC-20,
+  used directly by project 01 and instantiated twice (the two legs) by project 02.
+- **`crates/indexer-core`** — the reusable indexer pieces: event decoding,
+  off-chain balance replay (`apply`), and reconciliation (`reconcile`).
 
 ## Layout
 
 ```
-src/PermissionedToken.sol     the token
-test/PermissionedToken.t.sol  forge tests
-indexer/
-  src/decode.rs               raw Transfer log -> typed event
-  src/balances.rs             balance replay + reconcile
-  src/main.rs                 live runner (fetch logs, replay, reconcile)
-  tests/indexer.rs            unit tests
-scripts/demo.sh               end-to-end demo on a local anvil node
+lib/                          shared Foundry submodules (OpenZeppelin, forge-std)
+shared/contracts/             shared Solidity (PermissionedToken)
+crates/indexer-core/          shared Rust: types, decode, balances/reconcile
+projects/
+  01-permissioned-token/
+    test/                     forge tests
+    indexer/                  binary -> reconciles balances
+    scripts/demo.sh           end-to-end demo on a local anvil
+  02-dvp-settlement/
+    src/Settlement.sol        atomic settle + trade lifecycle
+    test/                     forge tests (settle, lifecycle, events)
+    indexer/                  binary -> reconciles both legs + trade state
+Cargo.toml                    Rust workspace (core + each project's indexer)
 ```
+
+Each project is its own Foundry project (own `foundry.toml` / `remappings.txt`,
+`libs = ["../../lib"]`, with `@shared/` remapped to the shared contracts). The
+Rust side is a single Cargo workspace.
 
 ## Requirements
 
 - [Foundry](https://book.getfoundry.sh/) (`forge`, `anvil`, `cast`)
 - Rust (stable)
-- `jq` (used by the demo script)
+- `jq` (used by the demo scripts)
+
+Clone with submodules:
+
+```
+git clone --recursive <url>
+# or, after a plain clone:
+git submodule update --init
+```
 
 ## Run
 
-Contract tests:
+Contract tests (from a project directory):
+
 ```
-forge test
+cd projects/01-permissioned-token && forge test
+cd projects/02-dvp-settlement     && forge test
 ```
 
-Indexer tests:
+Rust tests (from the repo root):
+
 ```
-cd indexer && cargo test
+cargo test --workspace
 ```
 
-End-to-end demo (two terminals):
+End-to-end demo for project 01 (two terminals):
+
 ```
 # terminal A
 anvil
 
 # terminal B
-./scripts/demo.sh
+./projects/01-permissioned-token/scripts/demo.sh
 ```
-The script deploys the token, allowlists two accounts, mints and transfers, then runs the indexer twice: once over the full history (balances reconcile) and once capped before the transfer block (drift is detected).
 
-Run the indexer directly against an already-deployed token:
+Run an indexer directly against deployed contracts:
+
 ```
-cd indexer
-cargo run -- <TOKEN_ADDRESS>                 # full index
-cargo run -- <TOKEN_ADDRESS> --to-block <N>  # stop early, simulate a gap
+# project 01: reconcile balances
+cargo run -p permissioned-token-indexer -- <TOKEN_ADDRESS>
+
+# project 02: reconcile both legs + reconstruct trade lifecycle
+cargo run -p dvp-settlement-indexer -- <TOKEN_A> <TOKEN_B> <SETTLEMENT>
 ```
 
 ## Notes
 
-- The allowlist check lives in `_update` rather than `transfer` so that `transferFrom`, `mint`, and `burn` can't bypass it. Minting and burning are recognised by the zero-address sentinel (`from == 0x0` is a mint, `to == 0x0` is a burn) and are not blocked by the recipient check.
-- `decode_transfer` matches a log by its first topic (`keccak256("Transfer(address,address,uint256)")`), reads the indexed `from`/`to` from topics, and the non-indexed `value` from the data payload.
+- The allowlist check lives in the token's `_update` override so that
+  `transfer`, `transferFrom`, `mint`, and `burn` all route through the same
+  gate. Mint/burn are recognised by the zero-address sentinel and are not
+  blocked by the recipient check.
+- Settlement atomicity comes from letting a failed leg's revert propagate
+  uncaught: an EVM transaction commits all-or-nothing, so a revert anywhere
+  rolls back every state change in the transaction.
+- Indexed vs non-indexed event fields: indexed parameters live in log topics,
+  non-indexed parameters in the data blob. The indexers read the ERC-20
+  `Transfer` value from data and the settlement `tradeId` from a topic.
 - Everything runs locally against `anvil`; no testnet or faucet needed.

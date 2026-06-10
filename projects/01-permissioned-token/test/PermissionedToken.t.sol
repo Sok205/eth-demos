@@ -2,7 +2,7 @@
 pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
-import {PermissionedToken} from "../src/PermissionedToken.sol";
+import {PermissionedToken} from "@shared/PermissionedToken.sol";
 
 contract PermissionedTokenTest is Test {
     PermissionedToken token;

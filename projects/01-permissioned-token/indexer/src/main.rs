@@ -9,9 +9,9 @@ use alloy::rpc::types::Filter;
 use alloy::sol;
 use eyre::{eyre, Result};
 
-use indexer::balances::{reconcile, BalanceMap};
-use indexer::decode::decode_transfer;
-use indexer::types::BalanceSource;
+use indexer_core::balances::{reconcile, BalanceMap};
+use indexer_core::decode::decode_transfer;
+use indexer_core::types::BalanceSource;
 
 sol! {
     #[sol(rpc)]

@@ -1,0 +1,14 @@
+[package]
+name = "permissioned-token-indexer"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "indexer"
+path = "src/main.rs"
+
+[dependencies]
+indexer-core = { workspace = true }
+alloy = { workspace = true }
+tokio = { workspace = true }
+eyre = { workspace = true }

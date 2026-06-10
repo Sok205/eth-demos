@@ -1,5 +1,9 @@
 out/
 cache/
 broadcast/
-indexer/target/
+target/
 .env
+
+# Local-only prep material (not part of the public demo)
+AGENTS.md
+docs/superpowers/

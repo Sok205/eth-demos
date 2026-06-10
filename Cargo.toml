@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/indexer-core",
+    "projects/01-permissioned-token/indexer",
+    "projects/02-dvp-settlement/indexer",
+]
+
+[workspace.dependencies]
+alloy = { version = "2.0", features = ["full"] }
+tokio = { version = "1", features = ["full"] }
+eyre = "0.6"
+indexer-core = { path = "crates/indexer-core" }
